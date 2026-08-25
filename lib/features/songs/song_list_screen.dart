@@ -188,7 +188,10 @@ class _SongTile extends StatelessWidget {
           const Icon(Icons.chevron_right),
         ],
       ),
-      onTap: () => context.go(Routes.songInSongbook(songbookId, item.songId)),
+      // Pushed, not `go`: the guest hymnal lives outside the `/songbooks` route
+      // tree, so replacing the stack would leave back pointing at the
+      // sign-in-only songbook list instead of the list just tapped from.
+      onTap: () => context.push(Routes.songInSongbook(songbookId, item.songId)),
     );
   }
 }

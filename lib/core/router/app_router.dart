@@ -143,10 +143,20 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-bool _requiresSignIn(String location) =>
-    location.startsWith(Routes.songbooks) ||
-    location.startsWith(Routes.events) ||
-    location.startsWith(Routes.downloads);
+/// Whether a guest must sign in before [location] is reachable.
+///
+/// Songs themselves are open to guests — the default hymnal *is* the guest
+/// landing page — so under `/songbooks` only the picker and a book's own list
+/// are gated, not the songs inside a book. Without that exception, tapping a
+/// song on the hymnal bounced the guest to the gate and straight back to the
+/// hymnal, so the tap looked like it did nothing.
+bool _requiresSignIn(String location) {
+  if (location.startsWith(Routes.songbooks)) {
+    return !location.contains('/songs/');
+  }
+  return location.startsWith(Routes.events) ||
+      location.startsWith(Routes.downloads);
+}
 
 /// Whether [role] may open a route. Used by screens to hide entry points, in
 /// addition to RLS refusing the underlying data — defence in depth, since a

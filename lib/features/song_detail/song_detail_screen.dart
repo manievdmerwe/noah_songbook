@@ -315,7 +315,11 @@ class _AlsoIn extends StatelessWidget {
                         ? ref_.friendlyName
                         : '${ref_.friendlyName} · ${ref_.numberInBook}',
                   ),
-                  onPressed: () => context.go(
+                  // Replaced rather than pushed: switching which book you read
+                  // the song in is a lateral move, so back should still return
+                  // to the list you came from, not to the previous book's copy
+                  // of the same song.
+                  onPressed: () => context.pushReplacement(
                     Routes.songInSongbook(ref_.songbookId, detail.songId),
                   ),
                 ),

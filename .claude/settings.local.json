@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "PowerShell(flutter emulators *)"
+      "PowerShell(flutter emulators *)",
+      "Bash(flutter test *)"
     ]
   }
 }

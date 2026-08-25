@@ -176,10 +176,12 @@ class _HitList extends StatelessWidget {
           subtitle: hit.songbookName.isEmpty ? null : Text(hit.songbookName),
           onTap: () {
             Navigator.of(context).pop();
+            // Pushed so closing the song returns to wherever the jump started,
+            // rather than rebuilding a stack the user never walked.
             if (hit.songbookId.isEmpty) {
-              context.go(Routes.song(hit.songId));
+              context.push(Routes.song(hit.songId));
             } else {
-              context.go(Routes.songInSongbook(hit.songbookId, hit.songId));
+              context.push(Routes.songInSongbook(hit.songbookId, hit.songId));
             }
           },
         );
