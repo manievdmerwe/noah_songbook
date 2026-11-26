@@ -47,7 +47,13 @@ Future<void> main(List<String> arguments) async {
   final dirPath = args.value('dir');
   if (dirPath == null) fail('--dir is required. $_usage');
   final root = Directory(dirPath);
-  if (!root.existsSync()) fail('no such directory: $dirPath');
+  if (!root.existsSync()) {
+    // Naming the resolved path matters on Windows, where a leading separator
+    // means the root of the current drive rather than "here": `--dir \media`
+    // looks relative but is not, and the bare name gives no hint of that.
+    fail('no such directory: $dirPath (looked in ${root.absolute.path})'
+        '${_bucketConfusionHint(dirPath)}');
+  }
 
   // ---------------------------------------------------------------------------
   // 1. Find and interpret the files. Nothing touches the network yet.
@@ -348,7 +354,7 @@ Future<void> _reportOrphans(CliArgs args) async {
   // The bucket is two levels deep: scores/<file> and audio/<slug>/<file>.
   final objects = <String, int>{};
   Future<void> walk(String prefix) async {
-    final entries = await storage.list(path: prefix);
+    final entries = await _listAll(storage, prefix);
     for (final entry in entries) {
       final path = prefix.isEmpty ? entry.name : '$prefix/${entry.name}';
       if (entry.id == null) {
@@ -452,10 +458,32 @@ class _Upload {
   final Map<String, dynamic>? existingVoiceRow;
 }
 
+/// Every object directly under [prefix], following pagination to the end.
+///
+/// `list` caps each response at 100 (`SearchOptions.limit` defaults to 100), and
+/// says nothing about having truncated. Taking the first page as the whole
+/// folder quietly broke both callers once a hymnal outgrew a hundred files: the
+/// "already uploaded" check stopped recognising objects and re-sent them, and
+/// the orphan report declared a clean bucket while listing none of the objects
+/// past the first page.
+Future<List<FileObject>> _listAll(StorageFileApi storage, String prefix) async {
+  const pageSize = 100;
+  final all = <FileObject>[];
+  for (var offset = 0;; offset += pageSize) {
+    final page = await storage.list(
+      path: prefix,
+      searchOptions: SearchOptions(limit: pageSize, offset: offset),
+    );
+    all.addAll(page);
+    // A short page is the last page; an empty one ends an exact multiple.
+    if (page.length < pageSize) return all;
+  }
+}
+
 /// Sizes of the objects already in the bucket, for the folders being written to.
 ///
-/// Listing once per folder rather than probing each object keeps this to a couple
-/// of requests even for a hymnal's worth of files.
+/// Listing per folder rather than probing each object keeps this to a handful of
+/// requests even for a hymnal's worth of files.
 Future<Map<String, int>> _remoteSizes(
   StorageFileApi storage,
   List<_Upload> planned,
@@ -469,8 +497,7 @@ Future<Map<String, int>> _remoteSizes(
   final sizes = <String, int>{};
   for (final folder in folders) {
     try {
-      final objects = await storage.list(path: folder);
-      for (final object in objects) {
+      for (final object in await _listAll(storage, folder)) {
         final size = object.metadata?['size'];
         if (size is int) {
           sizes[folder.isEmpty ? object.name : '$folder/${object.name}'] = size;
@@ -481,6 +508,19 @@ Future<Map<String, int>> _remoteSizes(
     }
   }
   return sizes;
+}
+
+/// Extra guidance when `--dir` was given the bucket's name.
+///
+/// `--dir` is the only path this tool takes and the bucket never comes from the
+/// command line, so reaching for `song-media` is a natural guess — and the bare
+/// "no such directory" gives no clue that the two are different kinds of thing.
+String _bucketConfusionHint(String dirPath) {
+  final cleaned = dirPath.replaceAll(RegExp(r'^[\\/]+|[\\/]+$'), '');
+  if (cleaned.toLowerCase() != _bucket) return '';
+  return '\n\n"$_bucket" is the Storage bucket this tool uploads INTO, not the '
+      'folder it reads FROM. Pass a local folder holding the scans and '
+      'recordings, e.g. --dir media';
 }
 
 int? _leadingNumber(String value) {
@@ -510,7 +550,9 @@ String _mb(int bytes) {
 const _usage = '''
 Usage: dart run tools/upload_media.dart --dir <folder> [options]
 
-  --dir=PATH        folder to scan, recursively, for .pdf and .mp3
+  --dir=PATH        local folder to scan, recursively, for .pdf and .mp3.
+                    The song-media bucket is where they go, not where they
+                    come from — this is a folder on your own machine.
   --apply           actually upload; without it, reports and changes nothing
   --force           re-upload even when an object of the same size is present
   --skip-problems   upload the files that are fine and report the rest

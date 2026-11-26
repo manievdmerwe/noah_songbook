@@ -142,6 +142,33 @@ Abide With Me,en,1,Abide with me
       expect(plan.errors.single.message, contains('no song column'));
     });
 
+    // The failure this guards against was silent: a spreadsheet whose "number"
+    // header had been knocked back to a space still had a title column, so it
+    // validated, imported, and gave every song a null canonical_number —
+    // merging distinct hymns that shared a title and splitting one hymn whose
+    // rows named it differently per language.
+    test('a blank header over a populated column is an error, not a drop', () {
+      final plan = LyricImporter.parse(
+        ' ,title,language,stanza,text\n'
+        '1,A,en,1,words\n',
+      );
+      expect(plan.hasErrors, isTrue);
+      expect(plan.errors.single.message, contains('column 1'));
+      expect(plan.errors.single.message, contains('blank header'));
+      expect(plan.errors.single.message, contains('number'));
+    });
+
+    test('a blank header over an empty column is ignored', () {
+      // Excel leaves a trailing delimiter behind constantly; refusing that
+      // would reject half the sheets people actually produce.
+      final plan = LyricImporter.parse(
+        'number,title,language,stanza,text,\n'
+        '1,A,en,1,words,\n',
+      );
+      expect(plan.hasErrors, isFalse);
+      expect(plan.songs.single.canonicalNumber, 1);
+    });
+
     test('two rows claiming the same position is an error, with both rows', () {
       final plan = LyricImporter.parse(
         'title,language,stanza,line,text\n'

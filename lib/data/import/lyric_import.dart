@@ -137,6 +137,22 @@ class LyricImporter {
       );
     }
 
+    if (doc.unnamedColumnsWithData.isNotEmpty) {
+      // Caught before the column checks below, because this is exactly what
+      // makes those checks miss: lose the "number" header and the sheet still
+      // has a title, so it validates, imports, and silently gives every song a
+      // null canonical_number — merging songs by title instead of by number.
+      final many = doc.unnamedColumnsWithData.length > 1;
+      issues.add(ImportIssue(
+        IssueLevel.error,
+        'column${many ? 's' : ''} ${doc.unnamedColumnsWithData.join(', ')} '
+        '${many ? 'have blank headers' : 'has a blank header'} but '
+        '${many ? 'contain' : 'contains'} data, so '
+        '${many ? 'they were' : 'it was'} dropped. Name the header cell'
+        '${many ? 's' : ''} — if this is the song number, the column must be '
+        'called one of: ${_numberColumns.join(', ')}',
+      ));
+    }
     if (!doc.hasColumn(_textColumns)) {
       issues.add(ImportIssue(
         IssueLevel.error,

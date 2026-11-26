@@ -40,12 +40,22 @@ class CsvDocument {
     required this.columns,
     required this.rows,
     required this.delimiter,
+    this.unnamedColumnsWithData = const [],
   });
 
   /// Normalised column names, in file order.
   final List<String> columns;
   final List<CsvRecord> rows;
   final String delimiter;
+
+  /// 1-based positions of columns whose header is blank but which hold values.
+  ///
+  /// A blank header drops its whole column, which is right for the trailing
+  /// delimiters a spreadsheet leaves behind but is silent data loss when the
+  /// column has content — a header cell knocked back to a space takes the
+  /// column with it and the file still parses. Reported so a caller can refuse
+  /// rather than import a sheet it only partly understood.
+  final List<int> unnamedColumnsWithData;
 
   bool hasColumn(List<String> names) =>
       names.any((n) => columns.contains(normaliseColumn(n)));
@@ -91,6 +101,7 @@ class CsvReader {
     }
 
     final rows = <CsvRecord>[];
+    final unnamedWithData = <int>{};
     for (final record in records.skip(1)) {
       // A trailing newline, or a blank line in the middle, is not a row.
       if (record.fields.every((f) => f.trim().isEmpty)) continue;
@@ -98,13 +109,26 @@ class CsvReader {
       final values = <String, String>{};
       for (var i = 0; i < columns.length; i++) {
         final column = columns[i];
-        if (column.isEmpty) continue;
+        if (column.isEmpty) {
+          // Note it rather than fix it: an unnamed column cannot be addressed
+          // by alias, so the only honest options are to drop it or to refuse
+          // the file, and that judgement belongs to the caller.
+          if (i < record.fields.length && record.fields[i].trim().isNotEmpty) {
+            unnamedWithData.add(i + 1);
+          }
+          continue;
+        }
         values[column] = i < record.fields.length ? record.fields[i] : '';
       }
       rows.add(CsvRecord(lineNumber: record.lineNumber, values: values));
     }
 
-    return CsvDocument(columns: columns, rows: rows, delimiter: sep);
+    return CsvDocument(
+      columns: columns,
+      rows: rows,
+      delimiter: sep,
+      unnamedColumnsWithData: unnamedWithData.toList()..sort(),
+    );
   }
 
   /// Picks the delimiter that splits the header into the most fields.

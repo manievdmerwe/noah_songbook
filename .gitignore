@@ -51,3 +51,15 @@ app.*.map.json
 # template; copy it to env.json and fill it in.
 /env.json
 /run_web.ps1
+
+# Scans and recordings staged for tools/upload_media.dart. These are large
+# binaries that belong in the song-media bucket, not in git history. The README
+# stays, so the naming convention is documented where the files will sit.
+/media/**
+!/media/README.md
+
+# Import sheets and their wrapper scripts: working data, and the scripts tend to
+# hold real credentials.
+/*.csv
+/import_lyrics.*
+/upload_media.*
